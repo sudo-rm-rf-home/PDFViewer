@@ -5,4 +5,6 @@ Requires PyMuPDF to be installed.
 
 ### Usage:
 python3 path/to/file/main.py path/to/file/foo.pdf
+
+
 Aniket 26BCE2024
