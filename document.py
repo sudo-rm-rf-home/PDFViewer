@@ -3,7 +3,7 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-import pymupdf as fitz 
+import pymupdf
 
 class DocumentError(Exception):
     """Raised when a document cannot be opened or a request is invalid."""
@@ -25,7 +25,7 @@ class Document:
         self.path = Path(path)
         self._lock = threading.RLock()
         try:
-            self._doc = fitz.open(self.path)
+            self._doc = pymupdf.open(self.path)
         except Exception as exc:  # PyMuPDF raises several exception types
             raise DocumentError(f"Cannot open {self.path}: {exc}") from exc
 
@@ -73,7 +73,7 @@ class Document:
         """Document title from metadata, falling back to the file name."""
         return self.metadata.get("title") or self.path.name
 
-    def _page(self, index: int) -> fitz.Page:
+    def _page(self, index: int) -> pymupdf.Page:
         if not 0 <= index < self._doc.page_count:
             raise DocumentError(
                 f"Page index {index} out of range (0..{self._doc.page_count - 1})"
@@ -88,7 +88,7 @@ class Document:
             r = self._page(index).rect
             return r.width, r.height
 
-    def render_page(self, index: int, zoom: float = 1.0, clip=None) -> fitz.Pixmap:
+    def render_page(self, index: int, zoom: float = 1.0, clip=None) -> pymupdf.Pixmap:
         """Rasterize a page. zoom=1.0 means 72 DPI.
 
         clip: optional rect-like (x0, y0, x1, y1) in page points; only that
@@ -101,8 +101,8 @@ class Document:
             raise DocumentError(f"Zoom must be positive, got {zoom}")
         with self._lock:
             return self._page(index).get_pixmap(
-                matrix=fitz.Matrix(zoom, zoom),
-                clip=fitz.Rect(clip) if clip is not None else None,
+                matrix=pymupdf.Matrix(zoom, zoom),
+                clip=pymupdf.Rect(clip) if clip is not None else None,
                 alpha=False,
             )
 
@@ -123,13 +123,13 @@ class Document:
             rot = page.rotation_matrix
             result = []
             for x0, y0, x1, y1, *rest in page.get_text("words", sort=True):
-                r = fitz.Rect(x0, y0, x1, y1) * rot
+                r = pymupdf.Rect(x0, y0, x1, y1) * rot
                 result.append((r.x0, r.y0, r.x1, r.y1, *rest))
             return result
 
     def search(
         self, query: str, page_index: int | None = None
-    ) -> list[tuple[int, fitz.Rect]]:
+    ) -> list[tuple[int, pymupdf.Rect]]:
         """Case-insensitive search. Searches one page, or all pages if None.
 
         Returns (page_index, rect) pairs. A match that wraps across lines is
@@ -141,7 +141,7 @@ class Document:
             indices = (
                 [page_index] if page_index is not None else range(self._doc.page_count)
             )
-            hits: list[tuple[int, fitz.Rect]] = []
+            hits: list[tuple[int, pymupdf.Rect]] = []
             for i in indices:
                 page = self._page(i)
                 rot = page.rotation_matrix
@@ -167,8 +167,8 @@ class Document:
     def links(self, index: int) -> list[dict]:
         """Clickable links on a page: internal jumps and external URLs.
 
-        PyMuPDF link dicts. Use link["from"] (a fitz.Rect, converted to the
-        displayed page), link["kind"] (fitz.LINK_GOTO or fitz.LINK_URI),
+        PyMuPDF link dicts. Use link["from"] (a pymupdf.Rect, converted to the
+        displayed page), link["kind"] (pymupdf.LINK_GOTO or pymupdf.LINK_URI),
         link["page"] (0-based target) or link["uri"].
         """
         with self._lock:
@@ -177,8 +177,8 @@ class Document:
             result = []
             for link in page.get_links():
                 kind = link.get("kind")
-                if (kind == fitz.LINK_GOTO and link.get("page", -1) >= 0) or (
-                    kind == fitz.LINK_URI and link.get("uri")
+                if (kind == pymupdf.LINK_GOTO and link.get("page", -1) >= 0) or (
+                    kind == pymupdf.LINK_URI and link.get("uri")
                 ):
                     link["from"] = link["from"] * rot
                     result.append(link)
@@ -186,7 +186,7 @@ class Document:
 
     def link_at(self, index: int, x: float, y: float) -> dict | None:
         """Link under a point given in page points, if any."""
-        point = fitz.Point(x, y)
+        point = pymupdf.Point(x, y)
         for link in self.links(index):
             if point in link["from"]:
                 return link
